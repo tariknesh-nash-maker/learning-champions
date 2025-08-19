@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Learning Champions - Real Multiplayer</title>
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Comic Sans MS', cursive, Arial, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; }
+        body.rtl { direction: rtl; text-align: right; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; color: white; margin-bottom: 30px; position: relative; }
+        .header h1 { font-size: 2.5em; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); margin-bottom: 10px; }
+        .firebase-status { position: absolute; top: 10px; right: 20px; background: #dc3545; color: white; padding: 5px 15px; border-radius: 20px; font-size: 0.8em; animation: pulse 2s infinite; }
+        .firebase-status.connected { background: #28a745; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.7; } 100% { opacity: 1; } }
+        .mode-switcher { position: fixed; top: 20px; left: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; }
+        .mode-btn { background: rgba(255,255,255,0.2); color: white; border: 2px solid white; padding: 8px 12px; border-radius: 20px; cursor: pointer; font-weight: bold; font-size: 0.9em; transition: all 0.3s ease; }
+        .mode-btn:hover { background: white; color: #667eea; }
+        .login-screen, .game-screen, .leaderboard-screen { background: white; border-radius: 20px; padding: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .firebase-setup { background: #fff3cd; border: 2px solid #ffc107; border-radius: 10px; padding: 20px; margin: 20px 0; }
+        .config-input { width: 100%; height: 120px; font-family: monospace; font-size: 0.9em; padding: 10px; border: 1px solid #ddd; border-radius: 5px; margin-top: 10px; }
+        .avatar-selection { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin: 20px 0; }
+        .avatar { font-size: 3em; padding: 20px; border: 3px solid transparent; border-radius: 15px; cursor: pointer; text-align: center; transition: all 0.3s ease; background: #f8f9fa; }
+        .avatar:hover, .avatar.selected { border-color: #667eea; background: #e3f2fd; transform: scale(1.1); }
+        .subject-grid, .module-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin: 20px 0; }
+        .subject-card, .module-card { background: linear-gradient(135deg, #ff6b6b, #ee5a24); color: white; padding: 25px; border-radius: 15px; cursor: pointer; transition: all 0.3s ease; text-align: center; position: relative; }
+        .subject-card:nth-child(2), .module-card:nth-child(2) { background: linear-gradient(135deg, #4ecdc4, #44a08d); }
+        .subject-card:hover, .module-card:hover { transform: translateY(-5px); box-shadow: 0 15px 35px rgba(0,0,0,0.3); }
+        .progress-badge { position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,0.9); color: #333; padding: 5px 10px; border-radius: 15px; font-size: 0.8em; font-weight: bold; }
+        .competitive-badge { position: absolute; top: 10px; left: 10px; background: #ffc107; color: #333; padding: 5px 10px; border-radius: 15px; font-size: 0.7em; font-weight: bold; }
+        .leaderboard { background: #f8f9fa; border-radius: 15px; padding: 20px; margin: 20px 0; }
+        .leaderboard-item { display: flex; align-items: center; justify-content: space-between; padding: 15px; margin: 10px 0; background: white; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); transition: transform 0.3s ease; }
+        .leaderboard-item:hover { transform: translateY(-2px); }
+        .leaderboard-item.current-player { border: 3px solid #667eea; background: #e3f2fd; }
+        .player-info { display: flex; align-items: center; gap: 15px; }
+        .rank { font-size: 1.5em; font-weight: bold; color: #667eea; min-width: 30px; }
+        .rank.gold { color: #ffd700; } .rank.silver { color: #c0c0c0; } .rank.bronze { color: #cd7f32; }
+        .player-avatar { font-size: 2em; }
+        .player-stats { text-align: right; font-size: 0.9em; }
+        .total-score { font-size: 1.2em; font-weight: bold; color: #28a745; }
+        .notification { position: fixed; top: 20px; right: 20px; background: #17a2b8; color: white; padding: 15px 20px; border-radius: 10px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); animation: slideInRight 0.5s ease; z-index: 1000; max-width: 300px; }
+        @keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .question-card { background: #f8f9fa; padding: 30px; border-radius: 15px; margin: 20px 0; font-size: 1.2em; line-height: 1.6; }
+        .difficulty-indicator { display: flex; justify-content: center; margin: 10px 0; }
+        .star { color: #ffc107; font-size: 1.5em; margin: 0 2px; }
+        .star.empty { color: #e9ecef; }
+        .options { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; }
+        .option { background: #e9ecef; padding: 15px; border-radius: 10px; cursor: pointer; transition: all 0.3s ease; border: 2px solid transparent; }
+        .option:hover { background: #dee2e6; transform: scale(1.02); }
+        .option.correct { border-color: #28a745; background: #d4edda; animation: correctAnswer 0.5s ease; }
+        .option.wrong { border-color: #dc3545; background: #f8d7da; animation: wrongAnswer 0.5s ease; }
+        @keyframes correctAnswer { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+        @keyframes wrongAnswer { 0% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } 100% { transform: translateX(0); } }
+        .game-stats { display: flex; justify-content: space-between; margin: 20px 0; padding: 15px; background: #f8f9fa; border-radius: 10px; }
+        .stat-value { font-size: 1.5em; font-weight: bold; color: #667eea; }
+        .btn { background: #667eea; color: white; border: none; padding: 15px 25px; border-radius: 10px; cursor: pointer; font-size: 1.1em; font-weight: bold; transition: all 0.3s ease; margin: 10px; }
+        .btn:hover { background: #764ba2; transform: translateY(-2px); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; }
+        .btn.secondary { background: #6c757d; }
+        .timer { font-size: 2em; font-weight: bold; color: #ff6b6b; text-align: center; margin: 10px 0; }
+        .progress-bar { width: 100%; height: 15px; background: #e9ecef; border-radius: 10px; overflow: hidden; margin: 10px 0; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #28a745, #20c997); transition: width 0.5s ease; }
+        .hidden { display: none; }
+        .form-group { margin: 15px 0; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .form-group input, .form-group select { width: 100%; padding: 10px; border: 2px solid #e9ecef; border-radius: 5px; font-size: 1em; }
+        .breadcrumb { background: #f8f9fa; padding: 10px 20px; border-radius: 10px; margin-bottom: 20px; font-size: 0.9em; color: #6c757d; }
+        .real-time-updates { background: #e8f5e8; border-left: 5px solid #28a745; padding: 15px; margin: 15px 0; border-radius: 5px; }
+        @media (max-width: 768px) { .options { grid-template-columns: 1fr; } .avatar-selection { grid-template-columns: repeat(2, 1fr); } .subject-grid, .module-grid { grid-template-columns: 1fr; } .mode-switcher { position: relative; flex-direction: row; justify-content: center; margin-bottom: 20px; } }
+    </style>
+</head>
+<body>
+    <div class="mode-switcher">
+        <button class="mode-btn" onclick="showLeaderboard()">🏆 Leaderboard</button>
+        <button class="mode-btn" onclick="showGame()">🎮 Play</button>
+    </div>
+
+    <div class="container">
+        <div class="firebase-status" id="firebaseStatus">🔧 Connecting...</div>
+
+        <!-- Firebase Setup Screen -->
+        <div id="firebaseSetup" class="login-screen">
+            <div class="header">
+                <h1>🔥 Setup Real Multiplayer</h1>
+                <p>Connect to Firebase for real competition!</p>
+            </div>
+            
+            <div class="firebase-setup">
+                <h3>📋 Firebase Configuration</h3>
+                <p>Paste your Firebase config here:</p>
+                <textarea class="config-input" id="firebaseConfig" placeholder='{
+  "apiKey": "your-api-key",
+  "authDomain": "your-project.firebaseapp.com",
+  "projectId": "your-project-id",
+  "storageBucket": "your-project.appspot.com",
+  "messagingSenderId": "123456789",
+  "appId": "your-app-id"
+}'></textarea>
+                <button class="btn" onclick="connectFirebase()">🚀 Connect to Firebase</button>
+                <button class="btn secondary" onclick="useOfflineMode()">📱 Use Offline Mode</button>
+            </div>
+        </div>
+
+        <!-- Login Screen -->
+        <div id="loginScreen" class="login-screen hidden">
+            <div class="header">
+                <h1>🏆 Learning Champions</h1>
+                <p>Real multiplayer competition with your friends!</p>
+            </div>
+            
+            <div class="form-group">
+                <label>Your Name:</label>
+                <input type="text" id="playerName" placeholder="Enter your name">
+            </div>
+            
+            <div class="form-group">
+                <label>Grade Level:</label>
+                <select id="gradeLevel">
+                    <option value="grade3">الصف الثالث - Grade 3</option>
+                    <option value="grade5">الصف الخامس - Grade 5</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label>Choose Your Avatar:</label>
+                <div class="avatar-selection">
+                    <div class="avatar" data-avatar="🦁">🦁</div>
+                    <div class="avatar" data-avatar="🐯">🐯</div>
+                    <div class="avatar" data-avatar="🦄">🦄</div>
+                    <div class="avatar" data-avatar="🐨">🐨</div>
+                    <div class="avatar" data-avatar="🦊">🦊</div>
+                    <div class="avatar" data-avatar="🐺">🐺</div>
+                    <div class="avatar" data-avatar="🦝">🦝</div>
+                    <div class="avatar" data-avatar="🐸">🐸</div>
+                </div>
+            </div>
+            
+            <button class="btn" id="startBtn">🚀 Join the Real Competition!</button>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="gameScreen" class="game-screen hidden">
+            <div class="header">
+                <h1 id="playerGreeting">Welcome, Champion!</h1>
+                <div style="margin-top: 10px;">
+                    <span style="background: rgba(255,255,255,0.2); padding: 5px 15px; border-radius: 15px; margin: 0 10px;">
+                        🏆 Rank: <span id="currentRank">#-</span>
+                    </span>
+                    <span style="background: rgba(255,255,255,0.2); padding: 5px 15px; border-radius: 15px; margin: 0 10px;">
+                        💎 Total Score: <span id="totalScore">0</span>
+                    </span>
+                </div>
+            </div>
+            
+            <div class="real-time-updates" id="liveUpdates">
+                🔴 Live: Real-time competition with friends!
+            </div>
+            
+            <!-- Subject Selection -->
+            <div id="subjectSelection">
+                <h2>Choose Your Subject:</h2>
+                <div class="subject-grid" id="subjectGrid"></div>
+            </div>
+            
+            <!-- Module Selection -->
+            <div id="moduleSelection" class="hidden">
+                <div class="breadcrumb" id="breadcrumb"></div>
+                <h2 id="moduleTitle">Choose Your Chapter:</h2>
+                <div class="module-grid" id="moduleGrid"></div>
+                <button class="btn secondary" id="backToSubjectsBtn">← Back to Subjects</button>
+            </div>
+            
+            <!-- Quiz Interface -->
+            <div id="quizInterface" class="hidden">
+                <div class="breadcrumb" id="quizBreadcrumb"></div>
+                
+                <div class="game-stats">
+                    <div class="stat">
+                        <div class="stat-value" id="currentModule">Chapter 1</div>
+                        <div>Chapter</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-value" id="questionCount">1/10</div>
+                        <div>Questions</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-value" id="score">0</div>
+                        <div>Score</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-value" id="streak">0</div>
+                        <div>Streak</div>
+                    </div>
+                </div>
+                
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill" style="width: 10%"></div>
+                </div>
+                
+                <div class="timer" id="timer">30</div>
+                
+                <div class="question-card">
+                    <div class="difficulty-indicator" id="difficultyStars"></div>
+                    <div id="questionText">Question will appear here</div>
+                </div>
+                
+                <div class="options" id="optionsContainer"></div>
+                
+                <div style="text-align: center; margin-top: 20px;">
+                    <button class="btn" id="nextBtn" disabled>Next Question</button>
+                    <button class="btn secondary" id="backToModulesBtn">← Back to Chapters</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Leaderboard Screen -->
+        <div id="leaderboardScreen" class="leaderboard-screen hidden">
+            <div class="header">
+                <h1>🏆 Live Leaderboard</h1>
+                <p>Real-time competition with your friends!</p>
+            </div>
+            
+            <div style="text-align: center; margin: 20px 0;">
+                <button class="btn" onclick="showLeaderboardGrade('grade3')">Grade 3 Champions</button>
+                <button class="btn" onclick="showLeaderboardGrade('grade5')">Grade 5 Champions</button>
+                <button class="btn secondary" onclick="showLeaderboardGrade('all')">All Grades</button>
+            </div>
+            
+            <div class="leaderboard" id="leaderboardContainer"></div>
+
+            <div class="real-time-updates">
+                <h3>🔥 Live Activity</h3>
+                <div id="liveActivity"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedAvatar = null, currentPlayer = null, currentSubject = null, currentModule = null, currentQuestions = [], currentQuestionIndex = 0, score = 0, streak = 0, currentDifficulty = 1, correctCount = 0, wrongCount = 0, timer = null, timeLeft = 30, allPlayers = [], isFirebaseConnected = false, db = null;
+
+        const curriculum = {
+            grade3: {
+                arabic: { name: 'اللغة العربية 📚', modules: [
+                    { id: 1, name: 'الحروف والأصوات', description: 'تعلم الحروف الأبجدية وأصواتها', icon: '🔤' },
+                    { id: 2, name: 'الكلمات البسيطة', description: 'قراءة وكتابة الكلمات الأساسية', icon: '📝' },
+                    { id: 3, name: 'الجمل القصيرة', description: 'فهم وتركيب الجمل البسيطة', icon: '💬' }
+                ]},
+                math: { name: 'الرياضيات 🔢', modules: [
+                    { id: 1, name: 'الأرقام 1-20', description: 'تعلم الأرقام من 1 إلى 20', icon: '1️⃣' },
+                    { id: 2, name: 'الجمع البسيط', description: 'عمليات الجمع حتى 20', icon: '➕' },
+                    { id: 3, name: 'الطرح البسيط', description: 'عمليات الطرح حتى 20', icon: '➖' }
+                ]}
+            },
+            grade5: {
+                arabic: { name: 'اللغة العربية 📖', modules: [
+                    { id: 1, name: 'القواعد النحوية', description: 'المبتدأ والخبر والفعل والفاعل', icon: '📐' },
+                    { id: 2, name: 'الإملاء والخط', description: 'قواعد الإملاء والكتابة الصحيحة', icon: '✍️' }
+                ]},
+                math: { name: 'الرياضيات 🧮', modules: [
+                    { id: 1, name: 'الأعداد الكبيرة', description: 'الأعداد حتى 10000 والعمليات عليها', icon: '🔢' },
+                    { id: 2, name: 'الكسور', description: 'مفهوم الكسور والعمليات عليها', icon: '½' }
+                ]}
+            }
+        };
+
+        const questionBanks = {
+            grade3: {
+                arabic: {
+                    1: {
+                        easy: [
+                            { question: "ما هو الحرف الأول في كلمة 'مدرسة'؟", options: ["م", "د", "ر", "س"], correct: 0 },
+                            { question: "كم عدد الحروف في كلمة 'كتاب'؟", options: ["3", "4", "5", "6"], correct: 1 },
+                            { question: "أي من هذه الكلمات تبدأ بحرف 'ب'؟", options: ["تفاحة", "بيت", "سيارة", "قطة"], correct: 1 }
+                        ],
+                        medium: [{ question: "أي حرف يأتي بعد 'ج' في الأبجدية؟", options: ["ح", "د", "ر", "ز"], correct: 0 }],
+                        hard: [{ question: "أي من هذه الكلمات تحتوي على حرف مشدد؟", options: ["كتاب", "مدرّس", "بيت", "شمس"], correct: 1 }]
+                    },
+                    2: {
+                        easy: [
+                            { question: "ما معنى كلمة 'شجرة'؟", options: ["نبات كبير", "حيوان", "لون", "رقم"], correct: 0 },
+                            { question: "أي من هذه الحيوانات يطير؟", options: ["قطة", "كلب", "عصفور", "سمكة"], correct: 2 }
+                        ],
+                        medium: [{ question: "ما عكس كلمة 'كبير'؟", options: ["طويل", "صغير", "جميل", "سريع"], correct: 1 }],
+                        hard: [{ question: "أي كلمة من هذه تدل على المكان؟", options: ["يجري", "سريع", "مكتبة", "جميل"], correct: 2 }]
+                    },
+                    3: {
+                        easy: [
+                            { question: "ماذا نقول عند رؤية شخص في الصباح؟", options: ["مساء الخير", "صباح الخير", "تصبح على خير", "وداعاً"], correct: 1 },
+                            { question: "كم عدد أيام الأسبوع؟", options: ["5", "6", "7", "8"], correct: 2 }
+                        ],
+                        medium: [{ question: "أكمل الجملة: 'الطفل ... في الحديقة'", options: ["يلعب", "تلعب", "نلعب", "يلعبون"], correct: 0 }],
+                        hard: [{ question: "أي من هذه الجمل صحيحة؟", options: ["القطة تطير", "السمكة تسبح", "الطائر يمشي", "الكلب يطير"], correct: 1 }]
+                    }
+                },
+                math: {
+                    1: {
+                        easy: [
+                            { question: "أي رقم أكبر؟", options: ["5", "3", "8", "6"], correct: 2 },
+                            { question: "كم عدد أصابع اليد الواحدة؟", options: ["4", "5", "6", "7"], correct: 1 },
+                            { question: "ما هو الرقم الذي يأتي بعد 9؟", options: ["8", "10", "11", "12"], correct: 1 }
+                        ],
+                        medium: [{ question: "أي من هذه الأرقام زوجي؟", options: ["13", "15", "14", "17"], correct: 2 }],
+                        hard: [{ question: "ما هو الرقم الذي في المنتصف بين 10 و 20؟", options: ["13", "14", "15", "16"], correct: 2 }]
+                    },
+                    2: {
+                        easy: [
+                            { question: "كم يساوي 5 + 3؟", options: ["6", "7", "8", "9"], correct: 2 },
+                            { question: "كم يساوي 2 + 4؟", options: ["5", "6", "7", "8"], correct: 1 }
+                        ],
+                        medium: [{ question: "كم يساوي 8 + 7؟", options: ["14", "15", "16", "17"], correct: 1 }],
+                        hard: [{ question: "كم يساوي 9 + 8 + 3؟", options: ["18", "19", "20", "21"], correct: 2 }]
+                    },
+                    3: {
+                        easy: [
+                            { question: "كم يساوي 10 - 4؟", options: ["5", "6", "7", "8"], correct: 1 },
+                            { question: "كم يساوي 8 - 3؟", options: ["4", "5", "6", "7"], correct: 1 }
+                        ],
+                        medium: [{ question: "كم يساوي 15 - 8؟", options: ["6", "7", "8", "9"], correct: 1 }],
+                        hard: [{ question: "كم يساوي 20 - 13؟", options: ["6", "7", "8", "9"], correct: 1 }]
+                    }
+                }
+            },
+            grade5: {
+                arabic: {
+                    1: {
+                        easy: [
+                            { question: "ما هو جمع كلمة 'طالب'؟", options: ["طلاب", "طالبة", "طلابة", "طالبين"], correct: 0 },
+                            { question: "أي من هذه الكلمات فعل؟", options: ["بيت", "يكتب", "قلم", "جميل"], correct: 1 }
+                        ],
+                        medium: [{ question: "ما هو مؤنث كلمة 'معلم'؟", options: ["معلمة", "معلمان", "معلمين", "تعليم"], correct: 0 }],
+                        hard: [{ question: "أي من هذه الجمل صحيحة نحوياً؟", options: ["الطالب مجتهد", "الطالب مجتهدة", "الطالب مجتهدان", "الطالب مجتهدين"], correct: 0 }]
+                    },
+                    2: {
+                        easy: [{ question: "أي من هذه الكلمات مكتوبة بشكل صحيح؟", options: ["مدرسه", "مدرسة", "مدرسه", "مدرسة"], correct: 1 }],
+                        medium: [{ question: "أين تقع مدينة الرباط؟", options: ["المغرب", "مصر", "الجزائر", "تونس"], correct: 0 }],
+                        hard: [{ question: "كم عدد محيطات العالم؟", options: ["3", "4", "5", "6"], correct: 2 }]
+                    }
+                },
+                math: {
+                    1: {
+                        easy: [
+                            { question: "كم يساوي 15 + 27؟", options: ["41", "42", "43", "44"], correct: 1 },
+                            { question: "كم يساوي 50 - 23؟", options: ["25", "27", "29", "31"], correct: 1 }
+                        ],
+                        medium: [{ question: "كم يساوي 8 × 6؟", options: ["46", "48", "50", "52"], correct: 1 }],
+                        hard: [{ question: "كم يساوي 144 ÷ 12؟", options: ["10", "11", "12", "13"], correct: 2 }]
+                    },
+                    2: {
+                        easy: [{ question: "كم يساوي نصف 16؟", options: ["6", "7", "8", "9"], correct: 2 }],
+                        medium: [{ question: "كم يساوي ¼ من 80؟", options: ["15", "20", "25", "30"], correct: 1 }],
+                        hard: [{ question: "إذا كان 3س = 21، فما قيمة س؟", options: ["6", "7", "8", "9"], correct: 1 }]
+                    }
+                }
